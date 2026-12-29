@@ -9,7 +9,7 @@ No build tools, no npm, no framework: static files on GitHub Pages and a Cloudfl
 ## How it works
 
 - **The front screen** shows a random memory. New ones come first, then the ones you've gone longest without seeing. Tap for another.
-- **Add a Memory**: type up to 500 characters, tick anyone you want to share it with, save. If you close it by accident, your words are still there next time.
+- **Add a Memory**: type up to 280 characters, tick anyone you want to share it with, save. If you close it by accident, your words are still there next time.
 - **Remember** lists everything: yours, and what others have shared with you. Open one to edit, share or delete it.
 - **Deleting is a slow fade.** A deleted memory leaves the front screen at once and pales in the list over 30 days, then it's gone. **Hold on to it** brings it back; **Forget now** skips the wait.
 - **Color** comes from the memory itself, so it never changes, and it's the same for the person you share it with. Settings → Look can limit the set to light or deep colors.

@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const APP_VERSION         = '1.1.0';
+const APP_VERSION         = '1.1.1';
 
 // Every key starts with "reverie_": several apps share one github.io origin,
 // and auth.js's guest reset clears keys by this prefix.
@@ -26,7 +26,7 @@ const PUSH_DEBOUNCE_MS    = 1200;
 const FOREGROUND_PULL_MS  = 30_000;
 const TOMBSTONE_DAYS      = 180;
 const FADE_DAYS           = 30;
-const MAX_TEXT            = 500;
+const MAX_TEXT            = 280;
 // Device/account fields: never merged from the server, never inside the
 // encrypted payload. The token in particular is never uploaded.
 const LOCAL_FIELDS        = ['authMethod', 'userToken', 'workerUrl', 'linkedGoogle'];
@@ -505,7 +505,7 @@ function renderEntryPeople() {
 }
 function updateCount() {
   const n = $('entry-text').value.length;
-  $('entry-count').textContent = n > MAX_TEXT - 100 ? `${MAX_TEXT - n} left` : '';
+  $('entry-count').textContent = n >= MAX_TEXT - 50 ? `${MAX_TEXT - n} left` : '';
   $('entry-save').disabled = !$('entry-text').value.trim();
 }
 function saveEntry() {
