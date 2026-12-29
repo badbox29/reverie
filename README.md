@@ -23,6 +23,12 @@ No build tools, no npm, no framework: static files on GitHub Pages and a Cloudfl
 
 The other person gets their own copy. Your edits reach it. If you delete yours, they keep theirs. Memories arrive when they next open the app, or within about five minutes if it's already open.
 
+### Notifications (optional)
+
+If the Worker has an [ntfy](https://ntfy.sh) server, Settings → **Alerts** can notify you when someone shares a memory or accepts your invite. Everyone turns it on for themselves, and each account gets its own random topic. On Android, **Open in ntfy** subscribes in one tap.
+
+Notifications say "Karen shared a memory with you", never the memory itself. Turn off **Show who it's from** and they say "Someone" instead. Edits don't notify, and several memories shared at once send a single notification.
+
 ### Accounts
 
 - **Guest**: everything stays in this browser. No Worker URL, no sync, no sharing. Creating an account later brings your memories along.
@@ -39,7 +45,7 @@ reverie/
 ├── css/styles.css
 ├── js/
 │   ├── auth.js              # Auth module (guest / token / Google)
-│   ├── people.js            # Invites, connections, sharing
+│   ├── people.js            # Invites, connections, sharing, notifications
 │   └── app.js               # Screens, fading, merge and sync
 ├── icons/
 ├── manifest.webmanifest     # Lets it install to a home screen
@@ -67,6 +73,10 @@ Worker → **Settings → Variables and Secrets**:
 |---|---|---|
 | `ALLOWED_ORIGINS` | Text | `https://badbox29.github.io` |
 | `GOOGLE_CLIENT_ID` | Text | Your Google OAuth client ID (only needed for Google sign-in) |
+| `NTFY_SERVER` | Text | *Optional.* Your ntfy server, e.g. `https://ntfy.example.com`. Must be `https://` and reachable from the internet. Leave it out for no notifications |
+| `NTFY_TOKEN` | Secret | *Optional.* ntfy access token, if your server needs one to publish |
+
+On an ntfy server with access control, the token's user needs **write** access to `reverie-*`, and each person's own ntfy login needs **read** access to it.
 
 For Google sign-in, create an **OAuth client ID** of type **Web application** in [Google Cloud Console](https://console.cloud.google.com/apis/credentials), or reuse one you already have. Its **Authorized JavaScript origins** must include `https://badbox29.github.io`. No redirect URIs are needed. If your Google app is still in testing, add the other person's address as a test user.
 
@@ -86,6 +96,7 @@ Choose **No — start fresh**, add your name and Worker URL, then **Use Token** 
 - Each account has its own key pair. A shared memory is locked with a key only the two people can derive (ECDH P-256).
 - An invite's key sits after the `#` in the link, which browsers don't send to any server. Anyone who gets the link first can use it, so send it privately, and cancel it under People if it goes astray.
 - **What the Worker can see:** account ids, sizes and times, and which ids are connected and send to each other. Not what's in them or who they are, though a Google account's id is its Google account number.
+- **With notifications on,** the Worker also stores your ntfy topic, and the names of people you're connected to if **Show who it's from** is on. Your ntfy server sees the notification text.
 - **What this doesn't protect against:** someone using your unlocked device, or tampered app code.
 - Backups are plain text.
 

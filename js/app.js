@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const APP_VERSION         = '1.0.0';
+const APP_VERSION         = '1.1.0';
 
 // Every key starts with "reverie_": several apps share one github.io origin,
 // and auth.js's guest reset clears keys by this prefix.
@@ -83,6 +83,7 @@ function defaultData() {
     me: { name: '', updatedAt: 0 },
     memories: {}, tombstones: {}, people: {}, invites: {},
     identity: null,
+    notify: { on: false, topic: '', names: true, updatedAt: 0 },
     lastModified: Date.now(),
   };
 }
@@ -93,7 +94,7 @@ function mergeData(raw) {
   // An encrypted envelope can't be read here; the sync opens it.
   if (raw.format === E2E_FORMAT) return { ...d, authMethod: raw.authMethod || d.authMethod };
   const out = { ...d, ...raw };
-  for (const k of ['me', 'memories', 'tombstones', 'people', 'invites']) if (!isObj(out[k])) out[k] = d[k];
+  for (const k of ['me', 'memories', 'tombstones', 'people', 'invites', 'notify']) if (!isObj(out[k])) out[k] = d[k];
   return out;
 }
 
@@ -151,6 +152,7 @@ function mergeCollections(a, b) {
     memories, tombstones, invites,
     people: mergeMap(a.people, b.people, (x, y) => later(x, y, 'updatedAt')),
     me: later(a.me || {}, b.me || {}, 'updatedAt'),
+    notify: later(a.notify || {}, b.notify || {}, 'updatedAt'),
     identity: ids[0] || null,
   };
 }
@@ -164,7 +166,7 @@ function mergeProfiles(local, remote) {
   return out;
 }
 
-const signature = d => stable([d.memories, d.tombstones, d.people, d.invites, d.me, d.identity?.pid || null]);
+const signature = d => stable([d.memories, d.tombstones, d.people, d.invites, d.me, d.notify, d.identity?.pid || null]);
 
 // ── Local persistence ─────────────────────────────────────────────
 function saveLocal() {
@@ -704,6 +706,7 @@ function syncNow(force = false) {
     const beforePeople = signature(App.data);
     const inbox = await collectInbox();
     const moreToSend = await deliverMemories();
+    await registerNotify();
     redraw = redraw || signature(App.data) !== beforePeople;
     saveLocal();
     if (redraw) refresh();
@@ -730,7 +733,7 @@ function syncNow(force = false) {
 // Redraw after a sync without disturbing someone mid-sentence.
 function refresh() {
   render();
-  if ($('modal-settings').classList.contains('open')) renderPeople();
+  if ($('modal-settings').classList.contains('open')) { renderPeople(); if (!$('panel-alerts').hidden) paintAlerts(); }
   if ($('modal-entry').classList.contains('open')) {
     Entry.with = new Set([...$('entry-chips').querySelectorAll('input:checked')].map(i => i.value));
     if (!Entry.id || App.data.memories[Entry.id]) renderEntryPeople();
@@ -893,7 +896,7 @@ async function copyText(text, okMsg) {
 }
 
 // ── Settings ──────────────────────────────────────────────────────
-const SETTINGS_TABS = ['general', 'people', 'look', 'backup'];
+const SETTINGS_TABS = ['general', 'people', 'alerts', 'look', 'backup'];
 const TAB_KEY = 'reverie_settings_tab';
 
 function setSettingsTab(name) {
@@ -906,6 +909,7 @@ function setSettingsTab(name) {
   }
   try { localStorage.setItem(TAB_KEY, name); } catch {}
   if (name === 'people') renderPeople();
+  if (name === 'alerts') renderAlerts();
   if (name === 'look') renderLook();
   document.querySelector('#modal-settings .modal-body').scrollTop = 0;
 }
@@ -979,6 +983,59 @@ async function inviteSomeone() {
   $('invite-link').textContent = r.link;
   $('invite-result').hidden = false;
   $('invite-share').hidden = !navigator.share;
+}
+
+// ── Alerts ────────────────────────────────────────────────────────
+// Alerts.server: null until the Worker has answered, '' if it has no ntfy.
+const Alerts = { server: null, failed: false };
+const alertsMsg = (text, bad) => { $('nt-msg').textContent = text; $('nt-msg').classList.toggle('bad', !!bad); };
+
+async function renderAlerts() {
+  alertsMsg('');
+  Alerts.failed = false;
+  paintAlerts();
+  if (isGuest() || !App.data.identity) return;
+  const r = await peopleFetch('GET', '/people/notify');
+  // A Worker from before 1.1 answers 404.
+  if (r.ok || r.status === 404) Alerts.server = r.server || '';
+  else Alerts.failed = true;
+  paintAlerts();
+}
+function paintAlerts() {
+  const n = App.data.notify, ready = !isGuest() && !!App.data.identity;
+  const has = ready && !!Alerts.server;
+  $('alerts-note').hidden = has;
+  $('alerts-note').textContent = isGuest() ? 'Notifications are for shared memories, so they need an account.'
+    : !ready ? 'Finish setting up sync first.'
+    : Alerts.failed ? 'Couldn’t reach your Worker. Try again when you’re online.'
+    : Alerts.server === null ? 'Checking your Worker…'
+    : 'This Worker isn’t set up for notifications. Whoever runs it can add its NTFY_SERVER variable.';
+  $('alerts-main').hidden = !has;
+  if (!has) return;
+  $('nt-on').checked = !!n.on;
+  $('nt-setup').hidden = !n.on;
+  $('nt-names').checked = n.names !== false;
+  $('nt-server').textContent = Alerts.server;
+  $('nt-topic').textContent = n.topic;
+  $('nt-open').hidden = !/Android/i.test(navigator.userAgent);
+  $('nt-open').href = `ntfy://${Alerts.server.replace(/^https:\/\//, '')}/${n.topic}?display=Reverie`;
+}
+async function saveNotify(patch) {
+  setNotify(patch);
+  paintAlerts();
+  alertsMsg('');
+  // If this fails, the next sync sends it.
+  if (!await registerNotify()) alertsMsg('Saved here. It’ll take effect once your Worker can be reached.', true);
+}
+async function testNotify() {
+  const btn = $('nt-test');
+  btn.disabled = true;
+  alertsMsg('Sending…');
+  await registerNotify(true);
+  const r = await peopleFetch('POST', '/people/notify/test', { topic: App.data.notify.topic });
+  btn.disabled = false;
+  if (r.ok) alertsMsg('Sent. If it doesn’t show up, check that the ntfy app is subscribed and signed in.');
+  else alertsMsg(`Couldn’t send it: ${r.error || 'your Worker can’t be reached'}.`, true);
 }
 
 async function switchAccount() {
@@ -1268,6 +1325,11 @@ $('invite-list').addEventListener('click', async e => {
   const id = e.target.closest('[data-cancel]')?.dataset.cancel;
   if (id) { toast(await cancelInvite(id) ? 'Invite cancelled' : 'Couldn’t reach the Worker. Try again.'); renderPeople(); }
 });
+
+$('nt-on').addEventListener('change', e => saveNotify({ on: e.target.checked }));
+$('nt-names').addEventListener('change', e => saveNotify({ names: e.target.checked }));
+$('nt-test').addEventListener('click', testNotify);
+$('nt-copy').addEventListener('click', () => copyText(App.data.notify.topic, 'Topic copied'));
 
 $('mode-seg').addEventListener('click', e => { const v = e.target.closest('[data-mode]')?.dataset.mode; if (v) applyLook(MODE_KEY, 'mode', v, 'auto'); });
 $('color-seg').addEventListener('click', e => { const v = e.target.closest('[data-colors]')?.dataset.colors; if (v) applyLook(LOOK_KEY, 'colors', v, 'mixed'); });

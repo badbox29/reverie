@@ -5,9 +5,9 @@
  * only used offline. Other apps on the same github.io origin share this cache
  * storage, so only caches named "reverie-" are ever touched.
  */
-const CACHE = 'reverie-v1';
+const CACHE = 'reverie-v1.1.0';
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
-const SHELL = ['./', 'css/styles.css?v=1.0.0', 'js/auth.js?v=1.0.0', 'js/people.js?v=1.0.0', 'js/app.js?v=1.0.0', 'manifest.webmanifest', 'icons/icon-192.png'];
+const SHELL = ['./', 'css/styles.css?v=1.1.0', 'js/auth.js?v=1.1.0', 'js/people.js?v=1.1.0', 'js/app.js?v=1.1.0', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

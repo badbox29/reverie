@@ -265,13 +265,18 @@ async function deliverMemories() {
     if (r.ok) { const { unlink, ...rest } = App.data.people[p.pid]; App.data.people[p.pid] = { ...rest, updatedAt: Date.now() }; }
   }
   const queue = undelivered();
+  // New ones per person, for a single notification however many go out at once.
+  const fresh = {};
+  for (const [m, p] of queue) if (!m.sent?.[p.pid]) fresh[p.pid] = (fresh[p.pid] || 0) + 1;
   let sent = 0;
   for (const [m, p] of queue.slice(0, 40)) {
     const rev = m.rev;
     const sealed = await lock(await pairKey(p.pid, p.box), { text: m.text, createdAt: m.createdAt, name: myName() }, memLabel(me.pid, p.pid, m.id, rev));
-    const r = await peopleFetch('POST', `/people/share/${p.pid}`, { id: m.id, rev, sealed });
+    const isNew = !m.sent?.[p.pid];
+    const r = await peopleFetch('POST', `/people/share/${p.pid}`, { id: m.id, rev, sealed, ...(isNew && fresh[p.pid] ? { fresh: fresh[p.pid] } : {}) });
     if (r.ok) {
       sent++;
+      if (isNew) fresh[p.pid] = 0;
       const cur = App.data.memories[m.id];
       if (cur) cur.sent = { ...cur.sent, [p.pid]: Math.max(cur.sent?.[p.pid] || 0, rev) };
     } else if (r.status === 403) {
@@ -280,4 +285,32 @@ async function deliverMemories() {
     } else if (r.status === 0 || r.status === 429) break;
   }
   return sent > 0 && queue.length > 40;       // true: more to send right away
+}
+
+// ── Notifications (optional, through the Worker's ntfy server) ────
+// The setting lives in the encrypted document, so it follows the account.
+// The Worker gets a copy of just what it needs to send: the topic, and names
+// if they're to be shown. Each device re-sends that copy only when it changes.
+const NOTIFY_KEY = 'reverie_notify_sent';
+
+const newTopic = () => 'reverie-' + [...randBytes(24)].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+
+function setNotify(patch) {
+  const n = App.data.notify;
+  App.data.notify = { ...n, topic: n.topic || newTopic(), ...patch, updatedAt: Math.max(Date.now(), (n.updatedAt || 0) + 1) };
+  changed();
+}
+
+async function registerNotify(force = false) {
+  const n = App.data.notify, me = App.data.identity;
+  if (!me || !n?.updatedAt) return true;          // never turned on
+  const want = n.on
+    ? { on: true, topic: n.topic, url: `${location.origin}${location.pathname}#remember`,
+        names: n.names ? Object.fromEntries(People.list().map(p => [p.pid, p.name])) : {} }
+    : { on: false };
+  const sig = stable([me.pid, getWorkerUrl(), want]);
+  if (!force && ls.get(NOTIFY_KEY) === sig) return true;
+  const r = await peopleFetch('POST', '/people/notify', want);
+  if (r.ok) ls.set(NOTIFY_KEY, sig);
+  return r.ok;
 }

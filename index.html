@@ -20,7 +20,7 @@
   <script src="https://accounts.google.com/gsi/client" async
           onload="window.gisReady=true;window.dispatchEvent(new Event('gis-ready'))"></script>
 
-  <link rel="stylesheet" href="css/styles.css?v=1.0.0">
+  <link rel="stylesheet" href="css/styles.css?v=1.1.0">
 </head>
 <body data-view="front">
 
@@ -119,6 +119,7 @@
     <div class="tabs" role="tablist" aria-label="Settings sections">
       <button class="tab" role="tab" id="tab-general" aria-controls="panel-general" data-tab="general" type="button">General</button>
       <button class="tab" role="tab" id="tab-people" aria-controls="panel-people" data-tab="people" type="button">People</button>
+      <button class="tab" role="tab" id="tab-alerts" aria-controls="panel-alerts" data-tab="alerts" type="button">Alerts</button>
       <button class="tab" role="tab" id="tab-look" aria-controls="panel-look" data-tab="look" type="button">Look</button>
       <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" data-tab="backup" type="button">Backup</button>
     </div>
@@ -203,6 +204,52 @@
             <p class="form-hint">Works once, for the first person who opens it, for 7 days. Send it privately.</p>
           </div>
         </section>
+      </div>
+     </div>
+
+     <div class="tab-panel" role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts" hidden>
+      <p class="lh muted" id="alerts-note" hidden></p>
+      <div id="alerts-main" hidden>
+        <section class="settings-section">
+          <label class="settings-row">
+            <span>
+              <span class="settings-row-label">Notify me</span>
+              <span class="settings-row-sub">When someone shares a memory or accepts your invite.</span>
+            </span>
+            <input type="checkbox" id="nt-on">
+          </label>
+        </section>
+        <div id="nt-setup" hidden>
+          <section class="settings-section">
+            <div class="settings-section-header">On your phone</div>
+            <p class="lh muted" style="margin:0">Notifications arrive through the ntfy app. Install it, then subscribe to your topic on this server:</p>
+            <div>
+              <div class="form-label">Server</div>
+              <code class="token-box" id="nt-server"></code>
+            </div>
+            <div>
+              <div class="form-label">Topic</div>
+              <div class="row gap-8">
+                <code class="token-box" id="nt-topic"></code>
+                <button class="btn btn-outline btn-sm" id="nt-copy" type="button">Copy</button>
+              </div>
+            </div>
+            <div class="row gap-8">
+              <a class="btn btn-primary btn-sm" id="nt-open" href="#">Open in ntfy</a>
+              <button class="btn btn-outline btn-sm" id="nt-test" type="button">Send a test</button>
+            </div>
+            <p class="nt-msg" id="nt-msg" role="status"></p>
+          </section>
+          <section class="settings-section">
+            <label class="settings-row">
+              <span>
+                <span class="settings-row-label">Show who it’s from</span>
+                <span class="settings-row-sub">Your Worker and ntfy server will see their name. They never see the memory.</span>
+              </span>
+              <input type="checkbox" id="nt-names">
+            </label>
+          </section>
+        </div>
       </div>
      </div>
 
@@ -303,8 +350,8 @@
   </div>
 </div>
 
-<script src="js/auth.js?v=1.0.0"></script>
-<script src="js/people.js?v=1.0.0"></script>
-<script src="js/app.js?v=1.0.0"></script>
+<script src="js/auth.js?v=1.1.0"></script>
+<script src="js/people.js?v=1.1.0"></script>
+<script src="js/app.js?v=1.1.0"></script>
 </body>
 </html>

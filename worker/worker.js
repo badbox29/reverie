@@ -8,6 +8,9 @@
  * Environment variables (Cloudflare dashboard → Settings → Variables and Secrets):
  *   ALLOWED_ORIGINS    — Comma-separated allowed origins, e.g. https://badbox29.github.io
  *   GOOGLE_CLIENT_ID   — Google OAuth Client ID (only needed for Google sign-in)
+ *   NTFY_SERVER        — Optional. ntfy server for notifications, e.g. https://ntfy.example.com
+ *                        Leave it out and notifications are simply off.
+ *   NTFY_TOKEN         — Optional secret. Access token that may publish to reverie-* topics
  *
  * KV Namespace binding:
  *   REVERIE_KV         — KV namespace for user data
@@ -32,6 +35,9 @@
  *   GET    /people/inbox             — Read what others have sent me
  *   POST   /people/inbox/ack         — Clear items this account has saved
  *   DELETE /people/link/:person      — Disconnect from someone
+ *   GET    /people/notify            — Is ntfy set up on this Worker, and where
+ *   POST   /people/notify            — Turn my notifications on or off
+ *   POST   /people/notify/test       — Send me a test
  */
 
 const KV_BINDING          = 'REVERIE_KV';
@@ -47,6 +53,7 @@ const RATE_LIMIT_WINDOW   = 60;   // seconds
 const MIGRATED_TTL        = 60 * 60 * 24 * 90;
 const INVITE_TTL          = 60 * 60 * 24 * 7;
 const INBOX_PAGE          = 40;
+const TEST_LIMIT          = 5;    // test notifications per person per minute
 
 // ── Response helpers ───────────────────────────────────────────────────────
 
@@ -385,6 +392,7 @@ async function handleStorage(request, env, pathname, cors) {
 //   invite:{id}                              sealed invite (one week)
 //   link:{to}:{from}                         "from" may deliver to "to"
 //   inbox:{to}:{from}:{kind}.{id}.{rev}      sealed delivery, until collected
+//   notify:{person}                          ntfy topic, if they turned it on
 //
 // Everything sealed is unreadable to the Worker: invites are locked with a key
 // that exists only in the link, memories with a key only the two people share.
@@ -409,9 +417,51 @@ async function verifyPerson(request, path, body) {
   } catch { return null; }
 }
 
+// ── Notifications (optional) ───────────────────────────────────────────────
+// Sent through the ntfy server named in NTFY_SERVER, never one a client picks.
+// The memory's words can't be included: the Worker can't read them. Names are
+// here only if the receiver chose to show them, and come from the receiver.
+
+function ntfyServer(env) {
+  try {
+    const u = new URL((env.NTFY_SERVER || '').trim());
+    return u.protocol === 'https:' ? u.origin : '';
+  } catch { return ''; }
+}
+
+async function sendNtfy(env, to, message, tag) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (env.NTFY_TOKEN) headers.Authorization = `Bearer ${env.NTFY_TOKEN.trim()}`;
+  try {
+    const res = await fetch(ntfyServer(env) + '/', {
+      method: 'POST', headers, signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ topic: to.topic, title: 'Reverie', message, tags: [tag], ...(to.url ? { click: to.url } : {}) }),
+    });
+    if (res.ok) { await res.body?.cancel(); return { ok: true }; }
+    const text = (await res.text().catch(() => '')).slice(0, 2000);
+    let why = '';
+    try { const j = JSON.parse(text); why = `ntfy says ${res.status}: ${j.error || 'refused'}`; } catch {}
+    if (!why) why = /<html/i.test(text) ? `HTTP ${res.status} from something in front of ntfy, such as Cloudflare or your proxy` : `HTTP ${res.status}`;
+    return { ok: false, error: why };
+  } catch (e) {
+    return { ok: false, error: `couldn’t connect: ${String(e?.message || e).slice(0, 120)}` };
+  }
+}
+
+// Runs after the reply is sent, and never affects whether a share succeeds.
+async function notifyPerson(env, to, from, messageFor, tag) {
+  if (!ntfyServer(env)) return;
+  try {
+    const n = JSON.parse(await env[KV_BINDING].get(`notify:${to}`, { type: 'text' }) || 'null');
+    if (!n) return;
+    const r = await sendNtfy(env, n, messageFor(n.names?.[from] || 'Someone'), tag);
+    if (!r.ok) console.error('ntfy:', r.error);
+  } catch (e) { console.error('ntfy:', e); }
+}
+
 const isSealed = v => !!v && typeof v.iv === 'string' && typeof v.ct === 'string';
 
-async function handlePeople(request, env, path, cors, ip) {
+async function handlePeople(request, env, path, cors, ip, ctx, origin) {
   const kv     = env[KV_BINDING];
   const method = request.method.toUpperCase();
   const parts  = path.split('/').filter(Boolean);         // ['people', what, arg, action]
@@ -465,6 +515,7 @@ async function handlePeople(request, env, path, cors, ip) {
       await kv.put(`link:${me}:${inv.from}`, '1');
       await kv.put(`inbox:${inv.from}:${me}:hello.${id}.0`,
         JSON.stringify({ kind: 'hello', id, rev: 0, sealed: body.sealed }), { expirationTtl: INVITE_TTL * 2 });
+      if (!inv.usedBy) ctx.waitUntil(notifyPerson(env, inv.from, me, who => `${who} accepted your invite`, 'handshake'));
       return respond({ ok: true }, 200, cors);
     }
     return bad('Method not allowed', 405);
@@ -478,6 +529,9 @@ async function handlePeople(request, env, path, cors, ip) {
     // older one that's being collected at the same moment.
     await kv.put(`inbox:${arg}:${me}:memory.${id}.${rev}`,
       JSON.stringify({ kind: 'memory', id, rev, sealed }), { expirationTtl: KV_TTL });
+    // The sender marks the first of a batch with how many are new. Edits aren't marked.
+    const n = Number.isSafeInteger(body.fresh) ? Math.min(body.fresh, 99) : 0;
+    if (n > 0) ctx.waitUntil(notifyPerson(env, arg, me, who => `${who} shared ${n === 1 ? 'a memory' : `${n} memories`} with you`, 'thought_balloon'));
     return respond({ ok: true }, 200, cors);
   }
 
@@ -498,6 +552,31 @@ async function handlePeople(request, env, path, cors, ip) {
       const names = Array.isArray(body.names) ? body.names.slice(0, INBOX_PAGE) : [];
       await Promise.all(names.filter(n => typeof n === 'string' && n.length < 300).map(n => kv.delete(prefix + n)));
       return respond({ ok: true }, 200, cors);
+    }
+  }
+
+  if (what === 'notify') {
+    const server = ntfyServer(env), key = `notify:${me}`;
+    if (method === 'GET') return respond({ server }, 200, cors);
+    if (method === 'POST' && !arg) {
+      if (!body.on) { await kv.delete(key); return respond({ ok: true }, 200, cors); }
+      if (!/^reverie-[a-z0-9]{20,40}$/.test(body.topic || '')) return bad('Invalid topic');
+      const names = {};
+      for (const [p, n] of Object.entries(body.names || {}).slice(0, 100))
+        if (isPerson(p) && typeof n === 'string') names[p] = n.replace(/\s+/g, ' ').trim().slice(0, 40);
+      // Tapping a notification opens the app; only ever on the calling site.
+      let link = '';
+      try { const u = new URL(body.url); if (u.origin === origin) link = u.href; } catch {}
+      await kv.put(key, JSON.stringify({ topic: body.topic, names, url: link }));
+      return respond({ ok: true }, 200, cors);
+    }
+    if (method === 'POST' && arg === 'test') {
+      if (!server) return bad('This Worker has no NTFY_SERVER', 409);
+      const rl = memoryLimit(`t:${me}`, TEST_LIMIT, 60);
+      if (rl) return tooMany(rl, cors);
+      if (!/^reverie-[a-z0-9]{20,40}$/.test(body.topic || '')) return bad('Invalid topic');
+      const r = await sendNtfy(env, { topic: body.topic }, 'Notifications are working.', 'white_check_mark');
+      return r.ok ? respond({ ok: true }, 200, cors) : bad(r.error, 502);
     }
   }
 
@@ -524,7 +603,7 @@ async function readBodyText(request) {
 // ── Entry point ────────────────────────────────────────────────────────────
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url    = new URL(request.url);
     const method = request.method.toUpperCase();
     const ip     = request.headers.get('CF-Connecting-IP') || '0.0.0.0';
@@ -551,7 +630,7 @@ export default {
         if (r) return r;
       }
       if (path.startsWith('/storage/')) return await handleStorage(request, env, path, cors);
-      if (path.startsWith('/people/'))  return await handlePeople(request, env, path, cors, ip);
+      if (path.startsWith('/people/'))  return await handlePeople(request, env, path, cors, ip, ctx, origin);
       return respond({ error: 'Not found' }, 404, cors);
     } catch (err) {
       console.error('Worker error:', err);
