@@ -2,7 +2,9 @@
 
 Catch a memory before it slips away. Opening Reverie shows one of your memories, chosen at random, filling the screen in a color of its own. Add new ones in a few words, and share them with people you choose.
 
-No build tools, no npm, no framework: static files on GitHub Pages and a Cloudflare Worker, using the same auth model as [Rounds](https://github.com/badbox29/rounds).
+**[Try the demo](https://badbox29.github.io/reverie)**. Choose **Continue as a guest** and everything stays in your browser.
+
+No build tools, no npm, no framework: static files on GitHub Pages and a Cloudflare Worker.
 
 ## How it works
 
@@ -36,7 +38,7 @@ reverie/
 ├── index.html
 ├── css/styles.css
 ├── js/
-│   ├── auth.js              # Auth module, adapted from Rounds
+│   ├── auth.js              # Auth module (guest / token / Google)
 │   ├── people.js            # Invites, connections, sharing
 │   └── app.js               # Screens, fading, merge and sync
 ├── icons/
@@ -64,9 +66,9 @@ Worker → **Settings → Variables and Secrets**:
 | Variable | Type | Value |
 |---|---|---|
 | `ALLOWED_ORIGINS` | Text | `https://badbox29.github.io` |
-| `GOOGLE_CLIENT_ID` | Text | The same client ID Rounds uses (only needed for Google sign-in) |
+| `GOOGLE_CLIENT_ID` | Text | Your Google OAuth client ID (only needed for Google sign-in) |
 
-Reusing the Rounds client ID needs no change in Google Cloud Console, because both apps share the `https://badbox29.github.io` origin. If your Google app is still in testing, add the other person's address as a test user.
+For Google sign-in, create an **OAuth client ID** of type **Web application** in [Google Cloud Console](https://console.cloud.google.com/apis/credentials), or reuse one you already have. Its **Authorized JavaScript origins** must include `https://badbox29.github.io`. No redirect URIs are needed. If your Google app is still in testing, add the other person's address as a test user.
 
 ### 4. Publish the site
 
