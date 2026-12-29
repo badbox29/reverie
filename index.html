@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1d3557">
+  <!-- Invite links carry a key after the #; never leak the address to other sites. -->
+  <meta name="referrer" content="strict-origin">
+  <!-- Apply the saved look before anything draws. -->
+  <script>try{var r=document.documentElement,m=localStorage.getItem('reverie-look-mode'),c=localStorage.getItem('reverie-look-colors');if(m==='light'||m==='dark')r.dataset.mode=m;if(c==='light'||c==='deep')r.dataset.colors=c;}catch(e){}</script>
+  <title>Reverie</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Brygada+1918:ital,wght@0,400..700;1,400..700&family=Hanken+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+
+  <!-- Google Identity Services. The client ID itself comes from the Worker (/auth/config). -->
+  <script src="https://accounts.google.com/gsi/client" async
+          onload="window.gisReady=true;window.dispatchEvent(new Event('gis-ready'))"></script>
+
+  <link rel="stylesheet" href="css/styles.css?v=1.0.0">
+</head>
+<body data-view="front">
+
+<div class="banner" id="banner" role="status" hidden></div>
+
+<!-- ── One memory, filling the screen ─────────────────────────────── -->
+<main class="scene" id="scene">
+  <div class="sky" id="sky-a"></div>
+  <div class="sky" id="sky-b"></div>
+
+  <div class="topbar">
+    <button class="icon-btn" id="back" type="button" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+    </button>
+    <button class="icon-btn end" id="btnSettings" type="button" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+    </button>
+  </div>
+
+  <div class="stage" id="stage">
+    <p class="words" id="words"></p>
+    <p class="credit" id="credit"></p>
+  </div>
+
+  <div class="bar" id="front-bar">
+    <button class="mem-btn solid" id="btnAdd" type="button">Add a Memory</button>
+    <button class="mem-btn" id="btnRemember" type="button">Remember</button>
+  </div>
+  <div class="bar detail" id="detail-bar" hidden>
+    <p class="fade-note" id="fade-note" hidden></p>
+    <button class="mem-btn" id="act-edit" type="button">Edit or share</button>
+    <button class="mem-btn" id="act-delete" type="button">Delete</button>
+    <button class="mem-btn solid" id="act-hold" type="button" hidden>Hold on to it</button>
+    <button class="mem-btn" id="act-forget" type="button" hidden>Forget now</button>
+  </div>
+</main>
+
+<!-- ── Remember: every memory ─────────────────────────────────────── -->
+<main class="list" id="list" hidden>
+  <header class="list-head">
+    <button class="icon-btn" id="list-back" type="button" aria-label="Back">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+    </button>
+    <h1>Remember</h1>
+  </header>
+  <div class="seg filters" id="filters" role="group" aria-label="Show" hidden>
+    <button type="button" data-filter="all">All</button>
+    <button type="button" data-filter="mine">Mine</button>
+    <button type="button" data-filter="shared">Shared with me</button>
+  </div>
+  <ul class="bands" id="bands"></ul>
+  <div class="list-empty" id="list-empty" hidden>
+    <p>Nothing here yet. Add a memory and it’ll be waiting.</p>
+    <button class="btn btn-primary" id="list-add" type="button">Add a Memory</button>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastAct" type="button" hidden></button></div>
+
+<!-- ── Add / edit ─────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="modal-entry" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h2 class="modal-title" id="entry-title">Add a memory</h2>
+      <button class="modal-close" type="button" id="entry-close" aria-label="Close">✕</button>
+    </div>
+    <form class="modal-body" id="entry-form">
+      <textarea class="entry-text" id="entry-text" rows="4" maxlength="500" aria-label="Your memory" placeholder="walking down the beach holding your hand in the rain" enterkeyhint="enter"></textarea>
+      <p class="entry-count" id="entry-count" aria-live="polite"></p>
+      <fieldset class="entry-people" id="entry-people">
+        <legend class="form-label">Share with</legend>
+        <div class="chips" id="entry-chips"></div>
+        <p class="form-hint" id="entry-keep" hidden>Changes reach the people it’s shared with. Unticking someone stops new changes; they keep what they have.</p>
+      </fieldset>
+      <p class="form-hint" id="entry-nobody" hidden></p>
+      <button class="btn btn-primary w100" id="entry-save" type="submit">Save</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Account setup wizard (filled in by js/auth.js) ─────────────── -->
+<div class="modal-overlay" id="modal-account-setup" role="dialog" aria-modal="true" aria-labelledby="account-setup-title">
+  <div class="modal modal-sm">
+    <div class="modal-header"><h2 class="modal-title" id="account-setup-title"></h2></div>
+    <div class="modal-body" id="account-setup-body"></div>
+  </div>
+</div>
+
+<!-- ── Settings ───────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h2 class="modal-title" id="settings-title">Settings</h2>
+      <button class="modal-close" type="button" data-close="modal-settings" aria-label="Close">✕</button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Settings sections">
+      <button class="tab" role="tab" id="tab-general" aria-controls="panel-general" data-tab="general" type="button">General</button>
+      <button class="tab" role="tab" id="tab-people" aria-controls="panel-people" data-tab="people" type="button">People</button>
+      <button class="tab" role="tab" id="tab-look" aria-controls="panel-look" data-tab="look" type="button">Look</button>
+      <button class="tab" role="tab" id="tab-backup" aria-controls="panel-backup" data-tab="backup" type="button">Backup</button>
+    </div>
+    <div class="modal-body">
+
+     <div class="tab-panel" role="tabpanel" id="panel-general" aria-labelledby="tab-general">
+      <section class="settings-section">
+        <div class="settings-section-header">Account <span id="settings-auth-badge" class="auth-badge auth-badge-guest">Guest</span></div>
+
+        <div id="settings-guest-section">
+          <p class="lh muted" style="margin:0">Your memories stay in this browser and nowhere else. An account syncs them across your devices and lets you share them.</p>
+        </div>
+
+        <div id="settings-token-group" style="display:none;">
+          <div class="form-label">Sync token</div>
+          <div class="row gap-8">
+            <code id="settings-token-display" class="token-box">—</code>
+            <button class="btn btn-outline btn-sm" id="settings-token-copy" type="button">Copy</button>
+          </div>
+          <p class="form-hint">You need this and your passphrase to sign in on another device. Keep both somewhere safe.</p>
+        </div>
+
+        <div id="settings-google-info" style="display:none;"></div>
+
+        <div id="settings-sync-controls" style="display:none;">
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-label">Sync</div>
+              <div class="settings-row-sub" id="settings-sync-info"></div>
+            </div>
+            <button class="btn btn-outline btn-sm" id="settings-sync-now" type="button">Sync now</button>
+          </div>
+        </div>
+
+        <div id="settings-worker-group" style="display:none;">
+          <label class="form-label" for="settings-worker-url">Worker URL</label>
+          <div class="row gap-8">
+            <input class="input" id="settings-worker-url" placeholder="https://your-worker.workers.dev" autocomplete="off" spellcheck="false" style="flex:1">
+            <button class="btn btn-outline btn-sm" id="settings-worker-save" type="button">Save</button>
+          </div>
+        </div>
+
+        <div id="settings-upgrade-google" style="display:none;">
+          <button class="btn btn-outline btn-sm" id="settings-upgrade-btn" type="button">Upgrade to Google sign-in</button>
+        </div>
+
+        <div class="settings-actions">
+          <button class="btn btn-ghost btn-sm" id="settings-account-btn" type="button">Switch account</button>
+          <button class="btn btn-ghost btn-sm" id="settings-signout-all" type="button" style="display:none;">Sign out on all devices</button>
+        </div>
+      </section>
+
+      <section class="settings-section" id="settings-e2e" style="display:none;">
+        <div class="settings-section-header">Encryption</div>
+        <p class="lh muted" id="settings-e2e-status" style="margin:0"></p>
+        <div><button class="btn btn-outline btn-sm" id="settings-e2e-btn" type="button">Change passphrase</button></div>
+      </section>
+     </div>
+
+     <div class="tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden>
+      <p class="lh muted" id="people-guest" hidden>Sharing needs an account. Create one on the General tab and your memories come with you.</p>
+      <div id="people-main">
+        <section class="settings-section">
+          <div>
+            <label class="form-label" for="my-name">Your name</label>
+            <input class="input" id="my-name" maxlength="40" autocomplete="given-name">
+            <p class="form-hint">Shown on the memories you share.</p>
+          </div>
+        </section>
+        <section class="settings-section">
+          <div class="settings-section-header">People you share with</div>
+          <p class="lh muted" id="people-none" style="margin:0">Nobody yet. Send someone an invite link to connect.</p>
+          <ul class="people" id="people-list"></ul>
+          <ul class="people" id="invite-list"></ul>
+          <div><button class="btn btn-primary btn-sm" id="invite-btn" type="button">Create invite link</button></div>
+          <div id="invite-result" hidden>
+            <code class="token-box" id="invite-link"></code>
+            <div class="row gap-8 mt-8">
+              <button class="btn btn-primary btn-sm" id="invite-share" type="button">Send</button>
+              <button class="btn btn-outline btn-sm" id="invite-copy" type="button">Copy link</button>
+            </div>
+            <p class="form-hint">Works once, for the first person who opens it, for 7 days. Send it privately.</p>
+          </div>
+        </section>
+      </div>
+     </div>
+
+     <div class="tab-panel" role="tabpanel" id="panel-look" aria-labelledby="tab-look" hidden>
+      <section class="settings-section">
+        <div>
+          <div class="settings-row-label">Memory colors</div>
+          <div class="settings-row-sub">Each memory always keeps the same one.</div>
+        </div>
+        <div class="seg" role="group" aria-label="Memory colors" id="color-seg">
+          <button type="button" data-colors="mixed">Mixed</button>
+          <button type="button" data-colors="light">Light</button>
+          <button type="button" data-colors="deep">Deep</button>
+        </div>
+      </section>
+      <section class="settings-section">
+        <div>
+          <div class="settings-row-label">Lists and settings</div>
+          <div class="settings-row-sub">Auto follows this device.</div>
+        </div>
+        <div class="seg" role="group" aria-label="Light or dark" id="mode-seg">
+          <button type="button" data-mode="auto">Auto</button>
+          <button type="button" data-mode="light">Light</button>
+          <button type="button" data-mode="dark">Dark</button>
+        </div>
+      </section>
+     </div>
+
+     <div class="tab-panel" role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" hidden>
+      <section class="settings-section">
+        <p class="lh muted" style="margin:0">Backups are plain, readable text. Keep them somewhere private.</p>
+        <div class="settings-row">
+          <div class="settings-row-label">Download backup</div>
+          <button class="btn btn-outline btn-sm" id="settings-download" type="button">Download</button>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-label">Copy backup</div>
+          <button class="btn btn-outline btn-sm" id="settings-export" type="button">Copy</button>
+        </div>
+        <div class="settings-row">
+          <div>
+            <div class="settings-row-label">Restore from a file</div>
+            <div class="settings-row-sub">Adds what’s missing. Nothing is replaced.</div>
+          </div>
+          <button class="btn btn-outline btn-sm" id="settings-restore" type="button">Choose file</button>
+          <input type="file" id="restore-file" accept=".json,application/json" hidden>
+        </div>
+      </section>
+     </div>
+
+      <p class="muted app-version" id="app-version"></p>
+    </div>
+  </div>
+</div>
+
+<!-- ── Passphrase ─────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="modal-passphrase" role="dialog" aria-modal="true" aria-labelledby="pp-title">
+  <div class="modal modal-sm">
+    <div class="modal-header"><h2 class="modal-title" id="pp-title"></h2></div>
+    <form class="modal-body" id="pp-form" autocomplete="on">
+      <p class="lh" id="pp-intro" style="margin-top:0"></p>
+      <input type="text" name="username" autocomplete="username" value="Reverie sync" hidden>
+      <div class="form-group">
+        <label class="form-label" for="pp-1" id="pp-1-label">Passphrase</label>
+        <input class="input" id="pp-1" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off">
+      </div>
+      <div class="form-group" id="pp-2-group">
+        <label class="form-label" for="pp-2">Type it again</label>
+        <input class="input" id="pp-2" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off">
+      </div>
+      <label class="row gap-8 muted" style="margin:-4px 0 12px"><input type="checkbox" id="pp-show"> Show passphrase</label>
+      <p class="pp-warn" id="pp-warn">If you forget it, nobody can recover your synced memories. Save it in a password manager.</p>
+      <p class="pp-err" id="pp-err" role="alert"></p>
+      <div class="form-actions">
+        <button class="btn btn-ghost" id="pp-forgot" type="button">Forgot it?</button>
+        <button class="btn btn-ghost" id="pp-later" type="button">Not now</button>
+        <button class="btn btn-primary" id="pp-ok" type="submit">OK</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── Confirm dialog ─────────────────────────────────────────────── -->
+<div class="modal-overlay" id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal modal-sm">
+    <div class="modal-header"><h2 class="modal-title" id="confirm-title"></h2></div>
+    <div class="modal-body">
+      <p class="lh" id="confirm-msg" style="white-space:pre-line;margin-top:0"></p>
+      <div class="row gap-8" id="confirm-copy" style="display:none;margin-bottom:1rem">
+        <code class="token-box" id="confirm-copy-value"></code>
+        <button class="btn btn-outline btn-sm" id="confirm-copy-btn" type="button">Copy</button>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" id="confirm-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="confirm-ok" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/auth.js?v=1.0.0"></script>
+<script src="js/people.js?v=1.0.0"></script>
+<script src="js/app.js?v=1.0.0"></script>
+</body>
+</html>

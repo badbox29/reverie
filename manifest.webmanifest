@@ -1,0 +1,19 @@
+{
+  "name": "Reverie",
+  "short_name": "Reverie",
+  "description": "Catch a memory before it slips away.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d3557",
+  "theme_color": "#1d3557",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Add a Memory", "short_name": "Add", "url": "./#add", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Remember", "url": "./#remember", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
